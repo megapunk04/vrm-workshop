@@ -1,4 +1,4 @@
 {
-  "listing.description": "Downloads VRM models from the Steam Workshop via DepotDownloaderMod and shows a 3D preview before saving.",
+  "listing.description": "Downloads VRM models from the Steam Workshop via DepotDownloaderMod and shows a 3D preview before saving. MateEngine works freely; other games need ownership.",
   "listing.name": "VRM Workshop"
 }

@@ -1,7 +1,7 @@
 [plugin]
 id = "vrm-workshop"
 name = "VRM Workshop"
-version = "1.1.0"
+version = "1.1.1"
 description = "Downloads VRM models from the Steam Workshop via DepotDownloaderMod and shows a 3D preview before saving. MateEngine works freely; other games need ownership."
 author = "megapunk04"
 license = "MIT"

@@ -3,7 +3,7 @@
 Плагин для **Astra** — скачивает VRM-модели из мастерской Steam и показывает 3D-превью до сохранения. Из MateEngine — свободно, из других игр — только при владении.
 
 ![Astra](https://img.shields.io/badge/Astra-0.2.7-blue)
-![Version](https://img.shields.io/badge/version-1.1.0-brightgreen)
+![Version](https://img.shields.io/badge/version-1.1.1-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
