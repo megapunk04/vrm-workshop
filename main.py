@@ -10,6 +10,8 @@ from pathlib import Path
 
 from astra_plugin_sdk import Plugin, tool, ui_call, ui_page
 
+import filtering
+
 BASE = Path(__file__).resolve().parent
 DEPOTDL = BASE / "bin" / "depotdl" / "DepotDownloaderMod.exe"
 CACHE = BASE / "ui" / "cache"
@@ -48,6 +50,7 @@ def fetch_details(item_id: int) -> dict:
         "title": d.get("title", f"item_{item_id}"),
         "preview_url": d.get("preview_url", ""),
         "file_size": int(d.get("file_size", 0)),
+        "tags": [t.get("tag", "") for t in (d.get("tags") or [])],
     }
 
 
@@ -66,6 +69,11 @@ def fetch_details_bulk(item_ids: list[int]) -> dict:
                 "title": d.get("title", ""),
                 "preview_url": d.get("preview_url", ""),
                 "file_size": int(d.get("file_size", 0)),
+                "filename": d.get("filename", "") or "",
+                "result": d.get("result", 1),
+                "banned": bool(d.get("banned")),
+                "consumer_appid": int(d.get("consumer_app_id") or 0),
+                "tags": [t.get("tag", "") for t in (d.get("tags") or []) if isinstance(t, dict)],
             }
     return out
 
@@ -151,7 +159,7 @@ def _extract_workshop_items(html: str) -> dict | None:
 # Кэш ID для игры, чтобы обходить ограничение Steam SSR на страницах > 3
 _WORKSHOP_ID_CACHE = {}
 
-def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str = "") -> dict:
+def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str = "", only_vrm: bool = True) -> dict:
     global _WORKSHOP_ID_CACHE
     cache_key = f"{appid}_{query}"
     
@@ -225,7 +233,18 @@ def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str =
             "file_size": int(d.get("file_size", 0)),
         })
         
-    return {"items": items, "total": total, "page": page}
+    filtered = []
+    hidden = 0
+    for it in items:
+        kind = filtering.classify_item(it["id"], details.get(str(it["id"]), {}))
+        it["kind"] = kind
+        if kind == "other":
+            hidden += 1
+            if only_vrm:
+                continue
+        filtered.append(it)
+
+    return {"items": filtered, "total": total, "page": page, "hidden": hidden, "only_vrm": only_vrm}
 
 
 def run_depotdl(appid: int, item_id: int, out_dir: Path) -> str:
@@ -238,11 +257,36 @@ def run_depotdl(appid: int, item_id: int, out_dir: Path) -> str:
 
 
 def find_model(out_dir: Path) -> Path | None:
-    for ext in ("*.vrm", "*.glb", "*.gltf"):
+    for ext in ("*.vrm", "*.glb", "*.gltf", "*.me"):
         hits = list(out_dir.rglob(ext))
         if hits:
             return hits[0]
     return None
+
+
+def read_bundle_metadata(out_dir: Path) -> dict:
+    """metadata.json из работ Desktop Mate: title, isDance, originalFile."""
+    for p in out_dir.rglob("metadata.json"):
+        try:
+            data = json.loads(p.read_text("utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def describe_bundle(out_dir: Path) -> str:
+    """Короткое описание того, что реально лежит в загрузке."""
+    files = [p.name for p in out_dir.rglob("*") if p.is_file() and ".DepotDownloader" not in str(p)]
+    meta = read_bundle_metadata(out_dir)
+    if meta.get("isDance"):
+        return "это анимация (танец), а не VRM-модель"
+    if meta.get("originalFile"):
+        return f"внутри {meta['originalFile']} — не VRM/GLB"
+    if files:
+        return "внутри " + ", ".join(files[:4])
+    return "папка загрузки пуста"
 
 
 def _safe_name(title: str, item_id: int) -> str:
@@ -316,16 +360,28 @@ class VrmWorkshop(Plugin):
         details = await asyncio.to_thread(fetch_details, item_id)
         if not details["appid"]:
             raise RuntimeError("Не удалось определить игру (appid) для этой работы")
-        target = CACHE / f"{item_id}.vrm"
+        _cached = sorted(CACHE.glob(f"{item_id}.*"))
+        target = _cached[0] if _cached else CACHE / f"{item_id}.vrm"
         if not target.exists():
             out = BASE / "cache" / f"dl_{item_id}"
             log = await asyncio.to_thread(run_depotdl, details["appid"], item_id, out)
             model = find_model(out)
             if model is None:
-                raise RuntimeError("DepotDownloaderMod не нашёл модель. " + log[-1500:])
+                low = (log or "").lower()
+                if any(s in low for s in ("no subscription", "not authorized", "access denied", "no license", "does not own", "failed to get app info")):
+                    raise RuntimeError(
+                        "Steam не отдаёт файлы этой работы: нужна купленная игра в аккаунте. "
+                        "Для MateEngine такого ограничения нет — открой её каталог в плагине."
+                    )
+                filtering.index_set(item_id, "other", "нет VRM внутри")
+                raise RuntimeError("В этой работе нет VRM-модели: " + describe_bundle(out))
+            target = CACHE / f"{item_id}{model.suffix.lower()}"
+            if target.exists():
+                target.unlink()
             model.replace(target)
+        filtering.index_set(item_id, "vrm")
         return {
-            "vrm_url": f"cache/{item_id}.vrm",
+            "vrm_url": f"cache/{target.name}",
             "title": details["title"],
             "preview_url": details["preview_url"],
             "file_size": details["file_size"],
@@ -355,8 +411,8 @@ class VrmWorkshop(Plugin):
         return []
 
     @ui_call("catalog")
-    async def catalog(self, appid: int = 0, page: int = 1, query: str = ""):
-        return await asyncio.to_thread(browse_catalog, int(appid), int(page), 30, query)
+    async def catalog(self, appid: int = 0, page: int = 1, query: str = "", only_vrm: bool = True):
+        return await asyncio.to_thread(browse_catalog, int(appid), int(page), 30, query, bool(only_vrm))
 
     @ui_call("skins")
     async def skins(self, appid: int = 0, title: str = ""):
@@ -370,8 +426,8 @@ class VrmWorkshop(Plugin):
     async def download(self, url: str = ""):
         info = await self._ensure_model(url)
         item_id = parse_workshop_id(url)
-        src = CACHE / f"{item_id}.vrm"
-        dest = DOWNLOADS / f"{_safe_name(info['title'], item_id)}.vrm"
+        src = CACHE / Path(info["vrm_url"]).name
+        dest = DOWNLOADS / f"{_safe_name(info['title'], item_id)}{src.suffix}"
         if dest.exists():
             dest.unlink()
         shutil.copy2(src, dest)
@@ -381,8 +437,8 @@ class VrmWorkshop(Plugin):
     async def download_vrm_workshop(self, url: str):
         info = await self._ensure_model(url)
         item_id = parse_workshop_id(url)
-        src = CACHE / f"{item_id}.vrm"
-        dest = DOWNLOADS / f"{_safe_name(info['title'], item_id)}.vrm"
+        src = CACHE / Path(info["vrm_url"]).name
+        dest = DOWNLOADS / f"{_safe_name(info['title'], item_id)}{src.suffix}"
         if dest.exists():
             dest.unlink()
         shutil.copy2(src, dest)

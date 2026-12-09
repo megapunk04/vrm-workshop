@@ -39,6 +39,17 @@
   .header h1 { margin: 0; font-size: 16px; font-weight: 650; }
   .header .sub { font-size: 12px; color: var(--text-muted); }
 
+  /* ---------- modes ---------- */
+  .mode { padding: 0 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .modeCard { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 9px; background: var(--surface); }
+  .modeCard.mate { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); background: color-mix(in srgb, var(--ok) 7%, var(--surface)); }
+  .modeHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .modeTitle { font-weight: 650; font-size: 13.5px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); }
+  .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .badge.warn { color: #b7791f; border-color: rgba(183,121,31,.45); background: rgba(183,121,31,.12); }
+  .modeNote { font-size: 12px; color: var(--text-muted); }
+
   /* ---------- search ---------- */
   .searchRow { display: flex; gap: 8px; padding: 0 16px 14px; flex-wrap: wrap; }
   .input { flex: 1; min-width: 180px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
@@ -76,6 +87,7 @@
   .viewerHead .meta { font-size: 12px; color: var(--text-muted); }
   .viewerBody { position: relative; height: 420px; background: radial-gradient(circle at 50% 40%, var(--surface-2) 0%, transparent 70%); }
   .viewerBody canvas { width: 100%; height: 100%; display: block; }
+  .iconBtn { width: 32px; height: 32px; padding: 0; justify-content: center; font-size: 18px; line-height: 1; border-radius: 8px; }
   .viewerHint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(0,0,0,.55); color: #fff; font-size: 12px; padding: 5px 12px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
 
   /* ---------- status / toast ---------- */
@@ -109,12 +121,33 @@
       <div class="logo">V</div>
       <div>
         <h1>VRM Workshop</h1>
-        <div class="sub">Модели из мастерской Steam без владения игрой</div>
+        <div class="sub">Модели из мастерской Steam: MateEngine и другие приложения</div>
       </div>
     </div>
-    <div class="searchRow">
-      <input id="appQuery" class="input" placeholder="Название приложения — например, Zenless Zone Zero или Desktop Mate" autocomplete="off">
-      <button id="searchBtn" class="btn">Найти</button>
+    <div class="mode">
+      <div class="modeCard mate">
+        <div class="modeHead">
+          <span class="modeTitle">MateEngine</span>
+          <span class="badge ok">работает всегда</span>
+          <span class="badge">240 ₽ в Steam</span>
+        </div>
+        <div class="modeNote">Платная, но файлы своей мастерской Steam отдаёт свободно — владение игрой не проверяется. Это путь без отказов.</div>
+        <div class="searchRow" style="padding:0">
+          <button id="mateBtn" class="btn">Открыть каталог MateEngine</button>
+        </div>
+      </div>
+
+      <div class="modeCard">
+        <div class="modeHead">
+          <span class="modeTitle">Другие приложения</span>
+          <span class="badge warn">только при владении</span>
+        </div>
+        <div class="modeNote">Steam отдаёт работы только аккаунту с купленной игрой. Без неё будет отказ — обойти это нельзя.</div>
+        <div class="searchRow" style="padding:0">
+          <input id="appQuery" class="input" placeholder="Название приложения — например, Zenless Zone Zero или Desktop Mate" autocomplete="off">
+          <button id="searchBtn" class="btn ghost">Найти</button>
+        </div>
+      </div>
     </div>
 
     <!-- Просмотр -->
@@ -124,8 +157,9 @@
           <div id="infoTitle" class="title"></div>
           <div id="infoMeta" class="meta"></div>
         </div>
-        <div style="display:flex; gap:8px">
+        <div style="display:flex; gap:8px; align-items:center">
           <button id="dlBtn" class="btn" disabled>Скачать в Загрузки</button>
+          <button id="closeViewer" class="btn ghost iconBtn" title="Закрыть предпросмотр" aria-label="Закрыть предпросмотр">×</button>
         </div>
       </div>
       <div class="viewerBody">
@@ -157,7 +191,9 @@
 
   <!-- Каталог работ -->
   <div id="catSection" style="display:none">
-    <div class="sectionLabel">Работы мастерской</div>
+    <div style="padding: 4px 16px 0;">
+      <div class="sectionLabel" style="padding:0">Работы мастерской</div>
+    </div>
     <div id="itemResults" class="grid"></div>
     <div id="pager" class="pager">
       <button id="prevBtn" class="btn ghost small">← Назад</button>
@@ -183,6 +219,7 @@ const dlBtn = document.getElementById('dlBtn');
 const viewer = document.getElementById('viewer');
 let currentUrl = '';
 let currentApp = 0, currentPage = 1, currentQuery = '';
+let onlyVrm = true;
 let currentTitle = '';
 
 /* ---------- helpers ---------- */
@@ -270,7 +307,7 @@ async function loadCatalog(appid, page) {
   busy('Загружаю каталог…');
   document.getElementById('itemResults').innerHTML = '';
   try {
-    const r = await window.astra.callBackend('catalog', { appid: currentApp, page: currentPage });
+    const r = await window.astra.callBackend('catalog', { appid: currentApp, page: currentPage, only_vrm: onlyVrm });
     renderItems(r);
   } catch (e) { setStatus('Ошибка: ' + (e.message || e), true); }
 }
@@ -283,12 +320,15 @@ function renderItems(r) {
   }
   r.items.forEach(it => {
     const d = document.createElement('div'); d.className = 'tile';
-    d.innerHTML = '<img class="thumb" src="' + (it.preview || '') + '" alt=""><div class="body"><div class="name"></div><div class="meta">' + fmtSize(it.file_size) + '</div></div>';
+    d.innerHTML = '<img class="thumb" src="' + (it.preview || '') + '" alt=""><div class="body"><div class="name"></div><div class="meta">' + fmtSize(it.file_size) + (it.kind === 'unknown' ? ' · не проверено' : '') + '</div></div>';
     d.querySelector('.name').textContent = it.title || ('ID ' + it.id);
     d.onclick = () => selectItem(it);
     box.appendChild(d);
   });
-  document.getElementById('pageInfo').textContent = 'Страница ' + r.page + (r.total ? ' · всего ' + r.total : '');
+  document.getElementById('pageInfo').textContent = 'Страница ' + r.page + (r.total ? ' · всего ' + r.total : '') + (r.hidden ? ' · отсеяно ' + r.hidden : '');
+  let tg = document.getElementById('vrmToggle');
+  if (!tg) { tg = document.createElement('button'); tg.id = 'vrmToggle'; tg.className = 'btn ghost small'; document.getElementById('pager').appendChild(tg); tg.onclick = () => { onlyVrm = !onlyVrm; loadCatalog(currentApp, currentPage); }; }
+  tg.textContent = onlyVrm ? 'Только VRM' : 'Показать всё';
   document.getElementById('pager').classList.toggle('show', true);
   document.getElementById('prevBtn').disabled = r.page <= 1;
   document.getElementById('nextBtn').disabled = !r.items.length;
@@ -377,6 +417,17 @@ async function preview() {
   } catch (e) { setStatus('Ошибка: ' + (e.message || e), true); }
 }
 
+/* ---------- закрыть предпросмотр ---------- */
+document.getElementById('closeViewer').onclick = () => {
+  viewer.classList.remove('show');
+  clearModel();
+  currentUrl = '';
+  dlBtn.disabled = true;
+  document.getElementById('infoTitle').textContent = '';
+  document.getElementById('infoMeta').textContent = '';
+  setStatus('');
+};
+
 /* ---------- скачивание ---------- */
 dlBtn.onclick = async () => {
   dlBtn.disabled = true; busy('Сохраняю в Загрузки…');
@@ -413,6 +464,8 @@ document.getElementById('clearHistBtn').onclick = async () => {
 };
 
 /* ---------- init ---------- */
+const MATE_APPID = 3625270;
+document.getElementById('mateBtn').onclick = () => loadCatalog(MATE_APPID);
 document.getElementById('searchBtn').onclick = searchApps;
 document.getElementById('appQuery').addEventListener('keydown', e => { if (e.key === 'Enter') searchApps(); });
 document.getElementById('previewBtn').onclick = preview;
