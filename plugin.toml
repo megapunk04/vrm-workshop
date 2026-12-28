@@ -10,7 +10,7 @@ call_timeout_secs = 600
 
 [entry]
 command = "python"
-args = ["-u", "main.py"]
+args = ["-u", "src/main.py"]
 runtimes = ["python"]
 
 [capabilities]

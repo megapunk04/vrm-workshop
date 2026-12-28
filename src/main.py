@@ -12,8 +12,8 @@ from astra_plugin_sdk import Plugin, tool, ui_call, ui_page
 
 import filtering
 
-BASE = Path(__file__).resolve().parent
-DEPOTDL = BASE / "bin" / "depotdl" / "DepotDownloaderMod.exe"
+BASE = Path(__file__).resolve().parent.parent
+DEPOTDL = BASE / "src" / "bin" / "depotdl" / "DepotDownloaderMod.exe"
 CACHE = BASE / "ui" / "cache"
 DOWNLOADS = Path.home() / "Downloads"
 HISTORY = BASE / "history.json"
@@ -30,7 +30,7 @@ def parse_workshop_id(url_or_id: str) -> int:
     params = urllib.parse.parse_qs(q.query)
     if "id" in params and params["id"][0].isdigit():
         return int(params["id"][0])
-    raise ValueError("Это не ссылка на мастерскую Steam и не ID работы")
+    raise ValueError("Р­С‚Рѕ РЅРµ СЃСЃС‹Р»РєР° РЅР° РјР°СЃС‚РµСЂСЃРєСѓСЋ Steam Рё РЅРµ ID СЂР°Р±РѕС‚С‹")
 
 
 def _http_get(url: str) -> str:
@@ -91,8 +91,8 @@ def search_app(query: str) -> list[dict]:
 
 
 def _extract_workshop_items(html: str) -> dict | None:
-    """Вытаскивает список работ из нового JSON-блока страницы мастерской (React SSR)
-    и дополняет из HTML-ссылок, если элементов меньше 30."""
+    """Р’С‹С‚Р°СЃРєРёРІР°РµС‚ СЃРїРёСЃРѕРє СЂР°Р±РѕС‚ РёР· РЅРѕРІРѕРіРѕ JSON-Р±Р»РѕРєР° СЃС‚СЂР°РЅРёС†С‹ РјР°СЃС‚РµСЂСЃРєРѕР№ (React SSR)
+    Рё РґРѕРїРѕР»РЅСЏРµС‚ РёР· HTML-СЃСЃС‹Р»РѕРє, РµСЃР»Рё СЌР»РµРјРµРЅС‚РѕРІ РјРµРЅСЊС€Рµ 30."""
     m = re.search(r'<script[^>]*id="valve-ssr-data"[^>]*>(.*?)</script>', html, re.S)
     if not m:
         return None
@@ -131,7 +131,7 @@ def _extract_workshop_items(html: str) -> dict | None:
     except Exception:
         pass
 
-    # Если элементов меньше 30, добираем ID из HTML-ссылок
+    # Р•СЃР»Рё СЌР»РµРјРµРЅС‚РѕРІ РјРµРЅСЊС€Рµ 30, РґРѕР±РёСЂР°РµРј ID РёР· HTML-СЃСЃС‹Р»РѕРє
     if len(items_map) < 30:
         for m_id in re.finditer(r'sharedfiles/filedetails/\?id=(\d+)', html):
             pid = m_id.group(1)
@@ -142,7 +142,7 @@ def _extract_workshop_items(html: str) -> dict | None:
     if not items:
         return None
 
-    # Если у каких-то элементов нет заголовков (добраны по ссылкам), подтянем их детали пачкой
+    # Р•СЃР»Рё Сѓ РєР°РєРёС…-С‚Рѕ СЌР»РµРјРµРЅС‚РѕРІ РЅРµС‚ Р·Р°РіРѕР»РѕРІРєРѕРІ (РґРѕР±СЂР°РЅС‹ РїРѕ СЃСЃС‹Р»РєР°Рј), РїРѕРґС‚СЏРЅРµРј РёС… РґРµС‚Р°Р»Рё РїР°С‡РєРѕР№
     missing_details = [int(x["id"]) for x in items if not x["title"]]
     if missing_details:
         details = fetch_details_bulk(missing_details)
@@ -156,18 +156,18 @@ def _extract_workshop_items(html: str) -> dict | None:
     return {"items": items, "total": total or len(items)}
 
 
-# Кэш ID для игры, чтобы обходить ограничение Steam SSR на страницах > 3
+# РљСЌС€ ID РґР»СЏ РёРіСЂС‹, С‡С‚РѕР±С‹ РѕР±С…РѕРґРёС‚СЊ РѕРіСЂР°РЅРёС‡РµРЅРёРµ Steam SSR РЅР° СЃС‚СЂР°РЅРёС†Р°С… > 3
 _WORKSHOP_ID_CACHE = {}
 
 def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str = "", only_vrm: bool = True) -> dict:
     global _WORKSHOP_ID_CACHE
     cache_key = f"{appid}_{query}"
     
-    # Если кэша нет или он старый, соберем все доступные ID со страниц 1-3 (или больше)
+    # Р•СЃР»Рё РєСЌС€Р° РЅРµС‚ РёР»Рё РѕРЅ СЃС‚Р°СЂС‹Р№, СЃРѕР±РµСЂРµРј РІСЃРµ РґРѕСЃС‚СѓРїРЅС‹Рµ ID СЃРѕ СЃС‚СЂР°РЅРёС† 1-3 (РёР»Рё Р±РѕР»СЊС€Рµ)
     if cache_key not in _WORKSHOP_ID_CACHE or len(_WORKSHOP_ID_CACHE[cache_key]) < 90:
         all_ids = []
         total_count = 0
-        # Проходим первые 3 страницы, где Steam гарантированно отдает SSR-данные
+        # РџСЂРѕС…РѕРґРёРј РїРµСЂРІС‹Рµ 3 СЃС‚СЂР°РЅРёС†С‹, РіРґРµ Steam РіР°СЂР°РЅС‚РёСЂРѕРІР°РЅРЅРѕ РѕС‚РґР°РµС‚ SSR-РґР°РЅРЅС‹Рµ
         for p in range(1, 4):
             url = f"https://steamcommunity.com/workshop/browse/?appid={appid}&section=readytouseitems&numperpage=30&p={p}"
             if query:
@@ -183,14 +183,14 @@ def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str =
             except Exception:
                 pass
         
-        # Если вдруг в кэше пусто, попробуем хотя бы первую страницу старым методом
+        # Р•СЃР»Рё РІРґСЂСѓРі РІ РєСЌС€Рµ РїСѓСЃС‚Рѕ, РїРѕРїСЂРѕР±СѓРµРј С…РѕС‚СЏ Р±С‹ РїРµСЂРІСѓСЋ СЃС‚СЂР°РЅРёС†Сѓ СЃС‚Р°СЂС‹Рј РјРµС‚РѕРґРѕРј
         if not all_ids:
             try:
                 t = _http_get(f"https://steamcommunity.com/workshop/browse/?appid={appid}&section=readytouseitems&numperpage=30&p=1")
                 for m in re.finditer(r'sharedfiles/filedetails/\?id=(\d+)', t):
                     if m.group(1) not in all_ids:
                         all_ids.append(m.group(1))
-                total_count = max(total_count, len(all_ids) * 3) # примерный тотал
+                total_count = max(total_count, len(all_ids) * 3) # РїСЂРёРјРµСЂРЅС‹Р№ С‚РѕС‚Р°Р»
             except Exception:
                 pass
                 
@@ -200,13 +200,13 @@ def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str =
     all_ids = cached["ids"]
     total = cached["total"]
     
-    # Вычисляем срез для запрошенной страницы
+    # Р’С‹С‡РёСЃР»СЏРµРј СЃСЂРµР· РґР»СЏ Р·Р°РїСЂРѕС€РµРЅРЅРѕР№ СЃС‚СЂР°РЅРёС†С‹
     start_idx = (page - 1) * numperpage
     end_idx = start_idx + numperpage
     page_ids = all_ids[start_idx:end_idx]
     
-    # Если для этой страницы ID еще не собраны (например, запросили очень далекую страницу),
-    # попробуем напрямую запросить HTML этой страницы
+    # Р•СЃР»Рё РґР»СЏ СЌС‚РѕР№ СЃС‚СЂР°РЅРёС†С‹ ID РµС‰Рµ РЅРµ СЃРѕР±СЂР°РЅС‹ (РЅР°РїСЂРёРјРµСЂ, Р·Р°РїСЂРѕСЃРёР»Рё РѕС‡РµРЅСЊ РґР°Р»РµРєСѓСЋ СЃС‚СЂР°РЅРёС†Сѓ),
+    # РїРѕРїСЂРѕР±СѓРµРј РЅР°РїСЂСЏРјСѓСЋ Р·Р°РїСЂРѕСЃРёС‚СЊ HTML СЌС‚РѕР№ СЃС‚СЂР°РЅРёС†С‹
     if not page_ids and start_idx < total:
         url = f"https://steamcommunity.com/workshop/browse/?appid={appid}&section=readytouseitems&numperpage=30&p={page}"
         if query:
@@ -219,7 +219,7 @@ def browse_catalog(appid: int, page: int = 1, numperpage: int = 30, query: str =
         except Exception:
             pass
 
-    # Получаем детальную информацию для текущей страницы пачкой
+    # РџРѕР»СѓС‡Р°РµРј РґРµС‚Р°Р»СЊРЅСѓСЋ РёРЅС„РѕСЂРјР°С†РёСЋ РґР»СЏ С‚РµРєСѓС‰РµР№ СЃС‚СЂР°РЅРёС†С‹ РїР°С‡РєРѕР№
     numeric_ids = [int(x) for x in page_ids if x.isdigit()]
     details = fetch_details_bulk(numeric_ids) if numeric_ids else {}
     
@@ -265,7 +265,7 @@ def find_model(out_dir: Path) -> Path | None:
 
 
 def read_bundle_metadata(out_dir: Path) -> dict:
-    """metadata.json из работ Desktop Mate: title, isDance, originalFile."""
+    """metadata.json РёР· СЂР°Р±РѕС‚ Desktop Mate: title, isDance, originalFile."""
     for p in out_dir.rglob("metadata.json"):
         try:
             data = json.loads(p.read_text("utf-8"))
@@ -277,16 +277,16 @@ def read_bundle_metadata(out_dir: Path) -> dict:
 
 
 def describe_bundle(out_dir: Path) -> str:
-    """Короткое описание того, что реально лежит в загрузке."""
+    """РљРѕСЂРѕС‚РєРѕРµ РѕРїРёСЃР°РЅРёРµ С‚РѕРіРѕ, С‡С‚Рѕ СЂРµР°Р»СЊРЅРѕ Р»РµР¶РёС‚ РІ Р·Р°РіСЂСѓР·РєРµ."""
     files = [p.name for p in out_dir.rglob("*") if p.is_file() and ".DepotDownloader" not in str(p)]
     meta = read_bundle_metadata(out_dir)
     if meta.get("isDance"):
-        return "это анимация (танец), а не VRM-модель"
+        return "СЌС‚Рѕ Р°РЅРёРјР°С†РёСЏ (С‚Р°РЅРµС†), Р° РЅРµ VRM-РјРѕРґРµР»СЊ"
     if meta.get("originalFile"):
-        return f"внутри {meta['originalFile']} — не VRM/GLB"
+        return f"РІРЅСѓС‚СЂРё {meta['originalFile']} вЂ” РЅРµ VRM/GLB"
     if files:
-        return "внутри " + ", ".join(files[:4])
-    return "папка загрузки пуста"
+        return "РІРЅСѓС‚СЂРё " + ", ".join(files[:4])
+    return "РїР°РїРєР° Р·Р°РіСЂСѓР·РєРё РїСѓСЃС‚Р°"
 
 
 def _safe_name(title: str, item_id: int) -> str:
@@ -295,26 +295,26 @@ def _safe_name(title: str, item_id: int) -> str:
 
 
 def _skin_key(title: str) -> str:
-    """Ключ персонажа из названия работы: убираем префиксы/суффиксы-скины."""
-    t = re.sub(r'^[^A-Za-zА-Яа-яЁё0-9]+', '', title or '')
-    t = re.sub(r'\b(skin|ver\.?|v\d+(\.\d+)*|breakdown|white|black|lavender|shiro|red nightshade|次生银翼|幻滅之形|照世相|墨形影蹤)\b.*$', '', t, flags=re.IGNORECASE)
-    # для китайских имён в скобках берём латиницу до неё
+    """РљР»СЋС‡ РїРµСЂСЃРѕРЅР°Р¶Р° РёР· РЅР°Р·РІР°РЅРёСЏ СЂР°Р±РѕС‚С‹: СѓР±РёСЂР°РµРј РїСЂРµС„РёРєСЃС‹/СЃСѓС„С„РёРєСЃС‹-СЃРєРёРЅС‹."""
+    t = re.sub(r'^[^A-Za-zРђ-РЇР°-СЏРЃС‘0-9]+', '', title or '')
+    t = re.sub(r'\b(skin|ver\.?|v\d+(\.\d+)*|breakdown|white|black|lavender|shiro|red nightshade|ж¬Ўз”џй“¶зїј|е№»ж»…д№‹еЅў|з…§дё–з›ё|еўЁеЅўеЅ±и№¤)\b.*$', '', t, flags=re.IGNORECASE)
+    # РґР»СЏ РєРёС‚Р°Р№СЃРєРёС… РёРјС‘РЅ РІ СЃРєРѕР±РєР°С… Р±РµСЂС‘Рј Р»Р°С‚РёРЅРёС†Сѓ РґРѕ РЅРµС‘
     m = re.match(r'^([A-Za-z][A-Za-z0-9 .\'\-]*)', t)
     return (m.group(1).strip().lower() if m else t.strip().lower())
 
 
 def search_skins(appid: int, title: str) -> list[dict]:
-    """Ищет другие работы того же персонажа (скины) в мастерской."""
+    """РС‰РµС‚ РґСЂСѓРіРёРµ СЂР°Р±РѕС‚С‹ С‚РѕРіРѕ Р¶Рµ РїРµСЂСЃРѕРЅР°Р¶Р° (СЃРєРёРЅС‹) РІ РјР°СЃС‚РµСЂСЃРєРѕР№."""
     key = _skin_key(title)
     if len(key) < 2:
         return []
     url = f"https://steamcommunity.com/workshop/browse/?appid={appid}&section=readytouseitems&numperpage=30&p=1&searchtext=" + urllib.parse.quote(key)
     t = _http_get(url)
-    # Новый формат (React SSR): данные во встроенном JSON
+    # РќРѕРІС‹Р№ С„РѕСЂРјР°С‚ (React SSR): РґР°РЅРЅС‹Рµ РІРѕ РІСЃС‚СЂРѕРµРЅРЅРѕРј JSON
     parsed = _extract_workshop_items(t)
     if parsed:
         return parsed["items"]
-    # Старый формат: ссылки filedetails/?id= в HTML
+    # РЎС‚Р°СЂС‹Р№ С„РѕСЂРјР°С‚: СЃСЃС‹Р»РєРё filedetails/?id= РІ HTML
     ids = []
     for m in re.finditer(r'sharedfiles/filedetails/\?id=(\d+)', t):
         if m.group(1) not in ids:
@@ -359,7 +359,7 @@ class VrmWorkshop(Plugin):
         item_id = parse_workshop_id(url_or_id)
         details = await asyncio.to_thread(fetch_details, item_id)
         if not details["appid"]:
-            raise RuntimeError("Не удалось определить игру (appid) для этой работы")
+            raise RuntimeError("РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ РёРіСЂСѓ (appid) РґР»СЏ СЌС‚РѕР№ СЂР°Р±РѕС‚С‹")
         _cached = sorted(CACHE.glob(f"{item_id}.*"))
         target = _cached[0] if _cached else CACHE / f"{item_id}.vrm"
         if not target.exists():
@@ -370,11 +370,11 @@ class VrmWorkshop(Plugin):
                 low = (log or "").lower()
                 if any(s in low for s in ("no subscription", "not authorized", "access denied", "no license", "does not own", "failed to get app info")):
                     raise RuntimeError(
-                        "Steam не отдаёт файлы этой работы: нужна купленная игра в аккаунте. "
-                        "Для MateEngine такого ограничения нет — открой её каталог в плагине."
+                        "Steam РЅРµ РѕС‚РґР°С‘С‚ С„Р°Р№Р»С‹ СЌС‚РѕР№ СЂР°Р±РѕС‚С‹: РЅСѓР¶РЅР° РєСѓРїР»РµРЅРЅР°СЏ РёРіСЂР° РІ Р°РєРєР°СѓРЅС‚Рµ. "
+                        "Р”Р»СЏ MateEngine С‚Р°РєРѕРіРѕ РѕРіСЂР°РЅРёС‡РµРЅРёСЏ РЅРµС‚ вЂ” РѕС‚РєСЂРѕР№ РµС‘ РєР°С‚Р°Р»РѕРі РІ РїР»Р°РіРёРЅРµ."
                     )
-                filtering.index_set(item_id, "other", "нет VRM внутри")
-                raise RuntimeError("В этой работе нет VRM-модели: " + describe_bundle(out))
+                filtering.index_set(item_id, "other", "РЅРµС‚ VRM РІРЅСѓС‚СЂРё")
+                raise RuntimeError("Р’ СЌС‚РѕР№ СЂР°Р±РѕС‚Рµ РЅРµС‚ VRM-РјРѕРґРµР»Рё: " + describe_bundle(out))
             target = CACHE / f"{item_id}{model.suffix.lower()}"
             if target.exists():
                 target.unlink()
@@ -433,7 +433,7 @@ class VrmWorkshop(Plugin):
         shutil.copy2(src, dest)
         return {"path": str(dest)}
 
-    @tool("Скачать VRM-модель из мастерской Steam по ссылке или ID. Возвращает путь к файлу.")
+    @tool("РЎРєР°С‡Р°С‚СЊ VRM-РјРѕРґРµР»СЊ РёР· РјР°СЃС‚РµСЂСЃРєРѕР№ Steam РїРѕ СЃСЃС‹Р»РєРµ РёР»Рё ID. Р’РѕР·РІСЂР°С‰Р°РµС‚ РїСѓС‚СЊ Рє С„Р°Р№Р»Сѓ.")
     async def download_vrm_workshop(self, url: str):
         info = await self._ensure_model(url)
         item_id = parse_workshop_id(url)

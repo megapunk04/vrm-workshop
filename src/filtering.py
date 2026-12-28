@@ -1,13 +1,13 @@
-"""Отсев не-VRM работ и индекс проверенных загрузок.
+"""РћС‚СЃРµРІ РЅРµ-VRM СЂР°Р±РѕС‚ Рё РёРЅРґРµРєСЃ РїСЂРѕРІРµСЂРµРЅРЅС‹С… Р·Р°РіСЂСѓР·РѕРє.
 
-Подключается из main.py: classify_item() решает vrm / other / unknown
-по метаданным Steam, без скачивания.
+РџРѕРґРєР»СЋС‡Р°РµС‚СЃСЏ РёР· main.py: classify_item() СЂРµС€Р°РµС‚ vrm / other / unknown
+РїРѕ РјРµС‚Р°РґР°РЅРЅС‹Рј Steam, Р±РµР· СЃРєР°С‡РёРІР°РЅРёСЏ.
 """
 import json
 import time
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 INDEX = BASE / "index.json"
 
 VRM_EXTS = {".vrm", ".glb", ".gltf"}
@@ -56,7 +56,7 @@ def index_set(item_id, kind: str, note: str = "") -> None:
 
 
 def classify_item(item_id, d: dict) -> str:
-    """vrm / other / unknown — по метаданным GetPublishedFileDetails."""
+    """vrm / other / unknown вЂ” РїРѕ РјРµС‚Р°РґР°РЅРЅС‹Рј GetPublishedFileDetails."""
     known = index_kind(item_id)
     if known in ("vrm", "other"):
         return known
